@@ -10,6 +10,8 @@ PyTorch, Hugging Face, PEFT. `tiny-ddp` is two CPU processes, to see how the loo
 
 [Demo](docs/DEMO.md) · [Task](#the-task) · [Results](#results) · [Benchmark](BENCHMARK.md) · [Kaggle notebook](https://www.kaggle.com/code/lyftium/lora-fine-tuning-baseline-vs-adapter) · [Layout](#layout) · [Run](#run) · [Still open](#still-open)
 
+
+**Finding:** few-shot prompting reached 0.80 exact match; the 0.97 adapter score used a different prompt mode (not a matched gain).
 ## The task
 
 Synthetic drawing annotations → JSON fields. Fixed format, closed vocabulary, exact labels — scoring is unambiguous.
