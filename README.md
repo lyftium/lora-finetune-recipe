@@ -1,92 +1,66 @@
-# LoRA fine-tune recipe
+# A LoRA recipe with a prompted baseline
 
 ![CI](https://github.com/lyftium/lora-finetune-recipe/actions/workflows/ci.yml/badge.svg)
 
-Fine-tuning write-ups often compare an adapter to a model that was given no examples. I wrote a small CLI that scores the base model, trains a LoRA or QLoRA adapter, scores the same held-out set again, and stores the git commit, config hash, and data hash with the report.
+**Abstract.** Fine-tuning reports often score an adapter against a base model that was given no examples. This repository is a small command-line recipe that scores a base model, trains a LoRA adapter, scores the same held-out set again, and stores the git commit, config hash, and data hash with the report. On one synthetic annotation-to-JSON task (100 held-out examples, `test_data_hash` `b89f85e0adae4406`), few-shot prompting of Qwen2.5-0.5B-Instruct reached exact match 0.80. A LoRA adapter reached exact match 0.97 and JSON validity 1.00, but that adapter was scored unprompted, where the base model scored exact match 0.00. The two scores share a test hash and greedy decoding with at most 48 new tokens; they do not share a prompt. They do not establish a controlled adapter gain. A separate prompt-matched synthetic task, recorded on a Kaggle T4, is reported on its own and is not pooled with these figures.
 
-On this synthetic annotation task (100 held-out examples, one data hash), few-shot prompting alone reached exact match 0.80. That is the baseline to beat. The adapter reached 0.97 under an **unprompted** evaluation, while the unprompted base was 0.00. Because the prompt condition differs from few-shot, this is not a matched +0.17 adapter gain.
+**Keywords:** LoRA, QLoRA, parameter-efficient fine-tuning, prompted baseline, exact match, synthetic annotation
 
-PyTorch, Hugging Face, PEFT. `tiny-ddp` is two CPU processes, to see how the loop behaves — not a multi-GPU quality run. The QLoRA 7B config is written; I have not run it. Walkthrough: [`docs/DEMO.md`](docs/DEMO.md). GPU notebook: [Baseline vs Adapter](https://www.kaggle.com/code/lyftium/lora-fine-tuning-baseline-vs-adapter).
+[Demo](docs/DEMO.md) · [Benchmark](BENCHMARK.md) · [Kaggle notebook](https://www.kaggle.com/code/lyftium/lora-fine-tuning-baseline-vs-adapter) · [Prompted baseline](docs/prompted-baseline.md)
 
-[Demo](docs/DEMO.md) · [Task](#the-task) · [Results](#results) · [Benchmark](BENCHMARK.md) · [Kaggle notebook](https://www.kaggle.com/code/lyftium/lora-fine-tuning-baseline-vs-adapter) · [Layout](#layout) · [Run](#run) · [Still open](#still-open)
+## Method
 
+The task is synthetic drawing-annotation text mapped to a fixed JSON schema. Three closed formats are used: a feature-control frame, a symmetric dimension, and a bill-of-materials row. Train and test rows are drawn from different seeds and de-duplicated. Decoding is greedy. Scores are `json_valid` and `exact_match`, including exact match by annotation kind.
 
-**Finding:** few-shot prompting reached 0.80 exact match; the 0.97 adapter score used a different prompt mode (not a matched gain).
-## The task
+The published CPU run uses `configs/qwen-0.5b-lora.yaml`: Qwen2.5-0.5B-Instruct, 400 train examples, 100 test examples, seed 0, learning rate 0.0002, batch size 8, 150 steps, maximum length 96, and at most 48 new tokens. LoRA rank 16, alpha 32, and dropout 0.05 are applied to `q_proj`, `k_proj`, `v_proj`, and `o_proj`. The training loop is a plain PyTorch loop; the loss is computed on answer tokens only. The recorded stack is torch 2.5.1+cpu, transformers 4.46.3, and peft 0.13.2, on 8 CPU cores.
 
-Synthetic drawing annotations → JSON fields. Fixed format, closed vocabulary, exact labels — scoring is unambiguous.
+The base model is also scored on the same held-out hash under three prompt modes: unprompted, schema, and schema plus one fixed example per annotation kind (three-shot). QLoRA (4-bit NF4, bf16 compute) is implemented and refused on CPU rather than silently rewritten as LoRA. `configs/qlora-7b-gpu.yaml` is present and has not been run. `configs/tiny-ddp.yaml` is a two-process CPU check of the training loop, not a quality experiment.
 
-```
-Annotation: POS|0.05|A|B         ->  {"characteristic":"POS","tolerance":0.05,"datums":["A","B"]}
-Annotation: 42.50 +0.02/-0.02    ->  {"nominal":42.5,"upper":0.02,"lower":-0.02}
-Annotation: 3 | PRT-417 | QTY 2  ->  {"item":3,"part_number":"PRT-417","quantity":2}
-```
-
-Train and test come from different seeds and are de-duplicated. Scores: **json_valid** and **exact_match** (also by annotation type).
-
-If the gap is missing knowledge, start with retrieval. Fine-tuning fits format / style / narrow behaviour that prompting can’t hold — once an evaluation set can prove it helped.
+A second, distinct task (calendar, order, and sensor lines to JSON) was measured in [`notebook.ipynb`](notebook.ipynb) and [`results/kaggle-t4-synthetic-json/report.json`](results/kaggle-t4-synthetic-json/report.json). It uses 400 train and 150 held-out examples, the same base model and LoRA rank, alpha 32, dropout 0.05, 150 steps, batch 8, seed 0, learning rate 0.0002, and at most 64 new tokens. The recorded device is a Tesla T4 (torch 2.11.0+cu128, transformers 5.16.1, peft 0.20.0). That run compares a plain-prompt base, a schema-plus-three-shot base, and a LoRA adapter under the plain prompt. It is not the annotation task above.
 
 ## Results
 
-See [BENCHMARK.md](BENCHMARK.md) for this CPU evaluation plus the separate prompt-matched Kaggle T4 comparison, where both few-shot prompting and LoRA reached 1.00 exact match on 150 held-out examples.
+Tables below are the published measurements. They are not recomputed here. Full notes are in [BENCHMARK.md](BENCHMARK.md).
 
-Same 100 held-out examples (`test_data_hash` `b89f85e0adae4406`), greedy decoding, 48 new tokens max.
+### Annotation task (CPU)
 
-### Prompted baseline first (same examples and data hash)
+Same 100 held-out examples (`test_data_hash` `b89f85e0adae4406`). Prompt-mode scores are from [`results/prompted-baseline-qwen/eval-base-modes.json`](results/prompted-baseline-qwen/eval-base-modes.json). The adapter row is from [`results/qwen-0.5b-lora/eval-lora.json`](results/qwen-0.5b-lora/eval-lora.json).
 
-From [`results/prompted-baseline-qwen/eval-base-modes.json`](results/prompted-baseline-qwen/eval-base-modes.json):
-
-| Base prompt mode | json_valid | exact_match |
+| Condition | JSON valid | Exact match |
 |---|---:|---:|
-| unprompted | 0.66 | 0.00 |
-| schema | 0.78 | 0.03 |
-| fewshot | 1.00 | **0.80** |
+| Base, unprompted | 0.66 | 0.00 |
+| Base, schema | 0.78 | 0.03 |
+| Base, schema + three-shot | 1.00 | 0.80 |
+| LoRA, unprompted | 1.00 | 0.97 |
 
-Few-shot closes most of the gap without an adapter. That is the baseline to beat.
+On that adapter report, exact match by kind is 0.9 for feature-control frames, 1.0 for dimensions, and 1.0 for bill-of-materials rows. Published kind counts on this test hash are n=30, n=33, and n=37. The unprompted base is 0.00 on each kind. Three adapter errors remain, all feature-control frames.
 
-### Adapter run — different prompt mode, not a matched comparison
+Training, from [`results/qwen-0.5b-lora/train_run.json`](results/qwen-0.5b-lora/train_run.json): 2,162,688 trainable parameters of 496,195,456 (recorded fraction 0.004359), 150 steps, 558.9 seconds, first-step loss 2.2335 and last-step loss 0.0003. The training record has `git_sha: unknown` and config hash `96afd7dff9cf`. Adapter evaluation is from commit `26853b1ded16`. The prompted-baseline file records git SHA `8a5ea34bb350` and `git_dirty: true`. No pretrained adapter from the 0.97 run is published.
 
-One measured run of `configs/qwen-0.5b-lora.yaml` on CPU (8 cores, torch 2.5.1+cpu, transformers 4.46.3, peft 0.13.2). Raw reports: [`results/qwen-0.5b-lora/`](results/qwen-0.5b-lora/).
+### Separate T4 task (not pooled)
 
-| Qwen2.5-0.5B-Instruct | json_valid | exact_match | FCF (n=30) | dimension (n=33) | BOM row (n=37) |
-|---|---|---|---|---|---|
-| base, **unprompted** | 0.66 | 0.00 | 0.00 | 0.00 | 0.00 |
-| + LoRA adapter | 1.00 | 0.97 | 0.90 | 1.00 | 1.00 |
+From [`results/kaggle-t4-synthetic-json/report.json`](results/kaggle-t4-synthetic-json/report.json), 150 held-out examples:
 
-LoRA r=16 on four attention projections: 2.16 M / 496 M trainable (0.44%). 150 steps, batch 8, 559 s on CPU; train loss 2.23 → 0.0003.
+| Condition | JSON valid | Exact match | Exact event | Exact order | Exact sensor |
+|---|---:|---:|---:|---:|---:|
+| Base, plain prompt | 0.6733333 | 0.00 | 0.00 | 0.00 | 0.00 |
+| Base, schema + three-shot | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| LoRA, same plain prompt | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
 
-How to read it:
+Recorded training time is 84.3 seconds, with the same trainable count 2,162,688 of 496,195,456. The adapter improved on the plain-prompt base. The schema-plus-three-shot base already scored exact match 1.00, so the held-out set does not show that fine-tuning was required. The GPU run was not repeated for this publication, and its adapter is not in the repository. Public notebook: [Baseline vs Adapter](https://www.kaggle.com/code/lyftium/lora-fine-tuning-baseline-vs-adapter).
 
-- The adapter and few-shot baseline use the same examples and data hash but **different prompt modes**. Do not quote +0.17 as a controlled adapter improvement. The metrics share a 100-item test hash and the recipe uses greedy decoding with at most 48 new tokens; that does not control for the different few-shot prompt.
-- What the run shows: narrow fixed-format task, measured baseline, small adapter, report you can trace to code / config / data.
-- Three remaining adapter errors are feature-control frames. Synthetic data, one seed — not real drawings.
-- Adapter trained before first commit (`git_sha: unknown` in `train_run.json`). Eval reports from commit `26853b1`, config hash `96afd7dff9cf`.
+## Limits
 
-## Layout
+- The 0.80 few-shot score and the 0.97 adapter score use different prompt modes. Same data hash and the same decoding cap do not make the comparison matched.
+- Both tasks are synthetic, narrow, and fixed-format, each with one seed. They are not measurements on real drawings or production text.
+- Exact match is only the published held-out set.
+- The QLoRA 7B config has not been run. Two-process `tiny-ddp` checks loop mechanics only.
+- Training provenance for the CPU adapter is `git_sha: unknown`. The prompted-baseline report was written from a dirty worktree.
+- Reproducing the 0.97 row requires training again. The original adapter is not published, and a new run is not guaranteed to match these files.
 
-| Path | Role |
-|---|---|
-| `src/lora_recipe/data.py` | synthetic task, leak-free splits |
-| `src/lora_recipe/model.py` | base + LoRA (PEFT); QLoRA via bitsandbytes 4-bit NF4 |
-| `src/lora_recipe/train.py` | plain loop; loss on answer tokens only; optional DDP |
-| `src/lora_recipe/evaluate.py` | greedy decode; json_valid / exact_match |
-| `src/lora_recipe/lineage.py` | run record |
-| `configs/` | `tiny-cpu`, `tiny-ddp`, `qwen-0.5b-lora`, `qlora-7b-gpu` |
-| `docs/resume.md` | `checkpoint.pt` + `--resume-from` |
-| `docs/model-ingest.md` | no casual `trust_remote_code` |
-| `docs/prompted-baseline.md` | same `test_data_hash` across prompt modes |
-| `labs/ddp-token-weighting/` | CPU NumPy: why mean-of-means ≠ token-weighted loss |
-| `tools/inspect_sft_batch.py` | SFT mask audit |
+## Reproduction
 
-Plain loop on purpose — every step stays visible. For a bigger job I’d move to HF `Trainer` / TRL.
-
-**LoRA vs QLoRA.** LoRA freezes the base and trains low-rank matrices on attention projections; only the adapter is saved. QLoRA uses a 4-bit NF4 base with bf16 compute; on CPU the recipe refuses QLoRA instead of silently falling back. `qlora-7b-gpu` is written but not run here.
-
-**Distributed.** [`docs/distributed-training.md`](docs/distributed-training.md) · [`results/tiny-ddp/`](results/tiny-ddp/). Cluster submit YAML: [drawing-review-service](https://github.com/lyftium/drawing-review-service) `deploy/openshift/pytorchjob-ddp.yaml`.
-
-## Run
-
-Python 3.11+ is required. The small CPU smoke test is the first check; model training and evaluation download weights and take longer. See [`docs/DEMO.md`](docs/DEMO.md) for expected output and the published run conditions.
+Python 3.11+. The CPU smoke path does not download Qwen. Expected output and the published run conditions are in [`docs/DEMO.md`](docs/DEMO.md).
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
@@ -96,7 +70,7 @@ pytest
 lora-recipe run --config configs/tiny-cpu.yaml
 ```
 
-Expected: tests pass and the tiny run writes its adapter and report under `outputs/`. Separately, the measured Qwen path is:
+The measured Qwen path, which downloads weights:
 
 ```bash
 lora-recipe run --config configs/qwen-0.5b-lora.yaml
@@ -105,16 +79,21 @@ lora-recipe eval --config configs/qwen-0.5b-lora.yaml --all-prompt-modes \
   --out results/prompted-baseline-qwen/eval-base-modes.json
 ```
 
-No pretrained Qwen adapter from the 0.97 run is published, so reproducing that row requires training it again. Optional two-process CPU DDP mechanics (not a quality experiment):
+Optional two-process CPU check, not a quality run:
 
 ```bash
 torchrun --nproc_per_node=2 -m lora_recipe.cli run --config configs/tiny-ddp.yaml --distributed --skip-baseline
 ```
 
-## Still open
+| Path | Role |
+|---|---|
+| `src/lora_recipe/` | data, model, train, evaluate, lineage |
+| `configs/` | `tiny-cpu`, `tiny-ddp`, `qwen-0.5b-lora`, `qlora-7b-gpu` |
+| `docs/resume.md` | `checkpoint.pt` and `--resume-from` |
+| `docs/model-ingest.md` | no casual `trust_remote_code` |
+| `docs/distributed-training.md` | what the DDP path does and does not show |
+| `labs/ddp-token-weighting/` | CPU NumPy note on mean-of-means versus token-weighted loss |
 
-- Re-run base and adapter under the same prompt and decoding configuration, with clean commit provenance
-- Run `qlora-7b-gpu` and add its report
-- Serve the adapter with vLLM LoRA and compare served outputs to offline eval
+Still open, and not claimed as done: rescore base and adapter under one prompt and one decoding setup with clean commit provenance; run `qlora-7b-gpu` and add its report; serve the adapter and compare served outputs to the offline file.
 
-[MIT license](LICENSE) — Qwen, Hugging Face, PEFT, and other dependencies retain their respective licenses.
+[Demo](docs/DEMO.md) · [Benchmark](BENCHMARK.md) · [MIT license](LICENSE)
