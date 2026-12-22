@@ -19,18 +19,22 @@ bash scripts/demo_resume.sh
 
 **Expected:** tests pass; resume script completes.
 
-## Prompted baseline (same held-out set)
+## Prompt-matched rescore (same held-out set)
 
 ```bash
+lora-recipe run --config configs/qwen-0.5b-lora.yaml --out outputs/qwen-0.5b-lora-matched
 lora-recipe eval --config configs/qwen-0.5b-lora.yaml --all-prompt-modes \
-  --out results/prompted-baseline-qwen/eval-base-modes.json
+  --out results/matched-prompt-qwen/eval-base-modes.json
+lora-recipe eval --config configs/qwen-0.5b-lora.yaml \
+  --adapter outputs/qwen-0.5b-lora-matched/adapter --all-prompt-modes \
+  --out results/matched-prompt-qwen/eval-lora-modes.json
 ```
 
-Compare with published [`eval-base-modes.json`](../results/prompted-baseline-qwen/eval-base-modes.json) and [`results/qwen-0.5b-lora/`](../results/qwen-0.5b-lora/).
+Compare with published [`eval-base-modes.json`](../results/matched-prompt-qwen/eval-base-modes.json) and [`eval-lora-modes.json`](../results/matched-prompt-qwen/eval-lora-modes.json). A new training run is not guaranteed to match those files. The adapter is not published.
 
 ## Limitations
 
-- Few-shot prompting reaches exact_match **0.80**; adapter 0.97 was evaluated unprompted. Same data hash does not make those prompt modes matched, so no controlled +0.17 gain is established
+- Published annotation-task scores are prompt-matched: unprompted exact match 0.0 vs 0.97, schema 0.03 vs 0.04, three-shot 0.8 vs 0.96
 - Python 3.11+ is required; the CPU torch install is separate from the locked dependencies
 - `tiny-ddp` is two-process mechanics, not multi-GPU quality
 - QLoRA 7B config is written but not run here
