@@ -1,0 +1,35 @@
+{
+  "baseline": null,
+  "lora": {
+    "n": 100,
+    "prompt_mode": "unprompted",
+    "json_valid": 0.97,
+    "exact_match": 0.97,
+    "exact_match_by_kind": {
+      "bom_row": 1.0,
+      "dimension": 1.0,
+      "fcf": 0.9
+    }
+  },
+  "run": {
+    "git_sha": "6bf7fdea58b5",
+    "git_dirty": false,
+    "config_hash": "f86d405df833",
+    "data_hash": "4b4a9767563592d1",
+    "test_data_hash": "b89f85e0adae4406",
+    "params": {
+      "total": 496195456,
+      "trainable": 2162688,
+      "fraction": 0.004359
+    },
+    "steps": 150,
+    "seconds": 334.6,
+    "loss_first": 2.2335,
+    "loss_last": 0.0002,
+    "libs": {
+      "torch": "2.5.1+cpu",
+      "transformers": "4.46.3",
+      "peft": "0.13.2"
+    }
+  }
+}

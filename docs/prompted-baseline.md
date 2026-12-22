@@ -1,9 +1,8 @@
 # Prompted vs unprompted baseline
 
-The published Qwen-0.5B baseline in `results/qwen-0.5b-lora/eval-base.json` is
-**unprompted**: the model only sees “Extract the fields as JSON.” That understates
-what a careful prompt can do and overstates the adapter’s relative gain if you
-compare LoRA (trained on that format) to a bare base call.
+The published Qwen-0.5B scores in `results/matched-prompt-qwen/` put the base
+model and the LoRA adapter on the same held-out split and the same prompt mode.
+Training still uses the unprompted instruction.
 
 Three eval instruction modes share the **same** held-out split (`test_data_hash`):
 
@@ -19,19 +18,23 @@ lora-recipe eval --config configs/tiny-cpu.yaml --all-prompt-modes \
   --out results/prompted-baseline-tiny/eval-base-modes.json
 
 lora-recipe eval --config configs/qwen-0.5b-lora.yaml --all-prompt-modes \
-  --out results/prompted-baseline-qwen/eval-base-modes.json
+  --out results/matched-prompt-qwen/eval-base-modes.json
+
+lora-recipe eval --config configs/qwen-0.5b-lora.yaml \
+  --adapter outputs/qwen-0.5b-lora-matched/adapter --all-prompt-modes \
+  --out results/matched-prompt-qwen/eval-lora-modes.json
 ```
 
 Numbers below are measured artefacts — do not invent digits beyond the JSON files.
 
-## Measured (Qwen2.5-0.5B-Instruct base, n=100, same `test_data_hash`)
+## Measured (Qwen2.5-0.5B-Instruct, n=100, same `test_data_hash`)
 
-Source: [`results/prompted-baseline-qwen/eval-base-modes.json`](../results/prompted-baseline-qwen/eval-base-modes.json) — `test_data_hash` `b89f85e0adae4406` (matches `results/qwen-0.5b-lora/eval-base.json`).
+Sources: [`results/matched-prompt-qwen/eval-base-modes.json`](../results/matched-prompt-qwen/eval-base-modes.json) and [`results/matched-prompt-qwen/eval-lora-modes.json`](../results/matched-prompt-qwen/eval-lora-modes.json) — `test_data_hash` `b89f85e0adae4406`.
 
-| Mode | json_valid | exact_match |
-|------|----------:|------------:|
-| unprompted | 0.66 | 0.0 |
-| schema | 0.78 | 0.03 |
-| fewshot | 1.0 | 0.8 |
+| Mode | Base json_valid | Base exact_match | Adapter json_valid | Adapter exact_match |
+|------|----------------:|-----------------:|-------------------:|--------------------:|
+| unprompted | 0.66 | 0.0 | 0.97 | 0.97 |
+| schema | 0.78 | 0.03 | 0.96 | 0.04 |
+| fewshot | 1.0 | 0.8 | 1.0 | 0.96 |
 
-Reading: few-shot recovers most exact matches the unprompted base misses; the published LoRA report still uses the unprompted baseline so adapter gains are not overstated relative to a careful prompt. Tiny-random model artefacts under `results/prompted-baseline-tiny/` are mechanics-only (all zeros).
+Reading: under the same prompt, the adapter is higher on unprompted and three-shot exact match. Schema-only exact match stays near the base. Tiny-random model artefacts under `results/prompted-baseline-tiny/` are mechanics-only (all zeros). The adapter from the matched run is not published.
