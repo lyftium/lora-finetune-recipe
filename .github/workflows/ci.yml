@@ -12,3 +12,4 @@ jobs:
       - run: pip install -r requirements.lock -r requirements-dev.txt && pip install --no-deps -e .
       - run: ruff check . && ruff format --check .
       - run: pytest
+      - run: lora-recipe audit --base results/matched-prompt-qwen/eval-base-modes.json --adapter results/matched-prompt-qwen/eval-lora-modes.json

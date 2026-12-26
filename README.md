@@ -93,6 +93,7 @@ torchrun --nproc_per_node=2 -m lora_recipe.cli run --config configs/tiny-ddp.yam
 | `docs/model-ingest.md` | no casual `trust_remote_code` |
 | `docs/distributed-training.md` | what the DDP path does and does not show |
 | `labs/ddp-token-weighting/` | CPU NumPy note on mean-of-means versus token-weighted loss |
+| `docs/budget-and-audit.md` | `lora-recipe budget` (exact GQA param/VRAM estimator) and `lora-recipe audit` (lineage parity + CI95) |
 
 Still open, and not claimed as done: run `qlora-7b-gpu` and add its report; serve the adapter and compare served outputs to the offline file.
 
