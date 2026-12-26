@@ -6,7 +6,37 @@
 
 **Keywords:** LoRA, QLoRA, parameter-efficient fine-tuning, prompted baseline, exact match, synthetic annotation
 
-[Demo](docs/DEMO.md) · [Benchmark](BENCHMARK.md) · [Kaggle notebook](https://www.kaggle.com/code/lyftium/lora-fine-tuning-baseline-vs-adapter) · [Prompted baseline](docs/prompted-baseline.md)
+[Run explorer](docs/explorer/index.html) · [Demo](docs/DEMO.md) · [Benchmark](BENCHMARK.md) · [Kaggle notebook](https://www.kaggle.com/code/lyftium/lora-fine-tuning-baseline-vs-adapter) · [Prompted baseline](docs/prompted-baseline.md)
+
+## Try it in one minute: the run explorer
+
+[`docs/explorer/index.html`](docs/explorer/index.html) is a single offline page (no network requests, no JavaScript dependencies) generated from the committed result files. Download it and open it in a browser. It shows:
+
+- **One-minute summary:** the question, base vs adapter exact match under the unprompted and three-shot prompts, parameter cost, and the lineage audit verdict.
+- **Prompt modes:** base vs adapter per prompt mode with Wilson 95% intervals and two-proportion p-values from `lora-recipe audit`, plus exact match by annotation kind.
+- **Try the task:** the exact prompt each mode sends for nine synthetic held-out rows, the gold JSON, and a box to type an answer and score it with a browser port of the strict scorer. On load the page re-scores nine recorded cases and shows whether it agrees with the Python scorer.
+- **Training, lineage and budget:** the 150-step loss curve, git SHA, config and data hashes for each file, and the analytical LoRA/QLoRA memory estimate for the committed configs.
+
+Rebuild or check it without torch (Python 3.11+ and PyYAML only):
+
+```bash
+PYTHONPATH=src python -m lora_recipe.cli explorer          # writes docs/explorer/index.html
+PYTHONPATH=src python -m lora_recipe.cli explorer --check  # CI: fails if the page is stale
+```
+
+Design decisions: the page reads only committed JSON and pure-Python code (data generator, scorer, audit, budget), so it cannot show a number that is not in the repository. The held-out split is regenerated and its hash is compared with the published `test_data_hash`. The output is byte-for-byte deterministic, and CI fails when results change without the page being rebuilt. Nothing in the page is a new model measurement.
+
+```mermaid
+flowchart LR
+  G[data.py synthetic generator] --> T[train.py LoRA, answer-token loss]
+  G --> E[evaluate.py 3 prompt modes]
+  T --> E
+  E --> R[results/*.json with git SHA, config and data hashes]
+  R --> A[audit.py lineage + Wilson CI + p-value]
+  R --> X[explorer.py offline HTML]
+  A --> X
+  B[budget.py analytical VRAM] --> X
+```
 
 ## Method
 
