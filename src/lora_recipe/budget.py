@@ -50,9 +50,7 @@ class ArchSpec:
             "down_proj": (ff, d),
         }
         if module not in mapping:
-            raise ValueError(
-                f"unknown target module {module!r}; expected one of {sorted(mapping)}"
-            )
+            raise ValueError(f"unknown target module {module!r}; expected one of {sorted(mapping)}")
         return mapping[module]
 
 
