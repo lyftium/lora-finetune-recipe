@@ -2,6 +2,7 @@
 
 Evaluates the base model, fine-tunes a LoRA adapter, evaluates again on the same
 held-out set, and writes a report plus a run record with all versions.
+Also exposes lightweight pure-Python ``budget`` and ``audit`` subcommands.
 """
 
 from __future__ import annotations
@@ -11,10 +12,9 @@ import gc
 import json
 from pathlib import Path
 
+from .audit import audit_report_files
+from .budget import KNOWN_ARCHS, estimate_lora_budget
 from .config import RunConfig
-from .evaluate import evaluate
-from .model import load_base, load_tokenizer
-from .train import train
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -56,7 +56,35 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="run unprompted + schema + fewshot on the same held-out set and write a comparison",
     )
+
+    b = sub.add_parser(
+        "budget",
+        help="validate a RunConfig and estimate exact LoRA params + analytical VRAM budget",
+    )
+    b.add_argument("--config", type=Path, required=True)
+    b.add_argument("--arch", choices=sorted(KNOWN_ARCHS), default=None)
+    b.add_argument("--base-dtype", choices=("nf4", "bf16", "fp16", "fp32"), default=None)
+
+    a = sub.add_parser(
+        "audit",
+        help="verify lineage/hash parity and statistical significance of base vs adapter reports",
+    )
+    a.add_argument("--base", type=Path, required=True)
+    a.add_argument("--adapter", type=Path, required=True)
+    a.add_argument("--allow-dirty", action="store_true")
+
     args = ap.parse_args(argv)
+
+    if args.cmd == "budget":
+        cfg = RunConfig.load(args.config)
+        report = estimate_lora_budget(cfg, arch_override=args.arch, base_dtype=args.base_dtype)
+        print(json.dumps(report, indent=2))
+        return 0
+
+    if args.cmd == "audit":
+        report = audit_report_files(args.base, args.adapter, allow_dirty=args.allow_dirty)
+        print(json.dumps(report, indent=2))
+        return 0 if report["ok"] else 1
 
     cfg = RunConfig.load(args.config)
     if args.cmd == "eval":
@@ -67,6 +95,11 @@ def main(argv: list[str] | None = None) -> int:
             prompt_mode=args.prompt_mode,
             all_prompt_modes=args.all_prompt_modes,
         )
+
+    from .evaluate import evaluate
+    from .model import load_base, load_tokenizer
+    from .train import train
+
     out = Path(args.out) if getattr(args, "out", None) else Path(cfg.output_dir)
     cfg.output_dir = str(out)
     baseline = None
@@ -121,7 +154,9 @@ def _eval_only(
     all_prompt_modes: bool = False,
 ) -> int:
     from .data import data_hash, make_splits
+    from .evaluate import evaluate
     from .lineage import git_dirty, git_sha
+    from .model import load_base, load_tokenizer
 
     _, test_rows = make_splits(cfg.n_train, cfg.n_test, cfg.seed)
     model = load_base(cfg)
