@@ -44,7 +44,7 @@ def _strict_value_equal(pred_val: Any, gold_val: Any) -> tuple[bool, bool]:
         return False, False
 
     if isinstance(gold_val, float):
-        if isinstance(pred_val, (int, float)):
+        if isinstance(pred_val, int | float):
             if not math.isfinite(float(pred_val)):
                 return False, False
             return True, math.isclose(float(pred_val), gold_val, rel_tol=0.0, abs_tol=1e-9)
