@@ -78,13 +78,16 @@ def test_check_flags_a_stale_page(tmp_path):
 def test_browser_scorer_agrees_with_python_scorer(data, tmp_path):
     script = tmp_path / "check.js"
     script.write_text(
-        "const {scorePrediction}=require(%s);\n"
-        "const fx=%s;\n"
+        "const {scorePrediction}=require("
+        + json.dumps(str(ASSETS / "scorer.js"))
+        + ");\n"
+        + "const fx="
+        + json.dumps(data["scorer_fixtures"])
+        + ";\n"
         "const keys=['json_valid','exact_match','strict_exact_match','failure_mode'];\n"
         "const bad=fx.filter(f=>{const r=scorePrediction(f.text,JSON.parse(f.gold));"
         "return !keys.every(k=>r[k]===f[k]);});\n"
         "console.log(JSON.stringify(bad));process.exit(bad.length?1:0);\n"
-        % (json.dumps(str(ASSETS / "scorer.js")), json.dumps(data["scorer_fixtures"]))
     )
     proc = subprocess.run(["node", str(script)], capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stdout + proc.stderr
