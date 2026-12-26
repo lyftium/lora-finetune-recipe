@@ -2,7 +2,7 @@
 
 Evaluates the base model, fine-tunes a LoRA adapter, evaluates again on the same
 held-out set, and writes a report plus a run record with all versions.
-Also exposes lightweight pure-Python ``budget`` and ``audit`` subcommands.
+Also exposes lightweight pure-Python ``budget``, ``audit`` and ``explorer`` subcommands.
 """
 
 from __future__ import annotations
@@ -73,7 +73,35 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--adapter", type=Path, required=True)
     a.add_argument("--allow-dirty", action="store_true")
 
+    x = sub.add_parser(
+        "explorer",
+        help="write the offline HTML run explorer from committed result files (no torch needed)",
+    )
+    x.add_argument("--repo-root", type=Path, default=Path("."))
+    x.add_argument("--out", type=Path, default=Path("docs/explorer/index.html"))
+    x.add_argument(
+        "--check",
+        action="store_true",
+        help="exit 1 if --out differs from a fresh render instead of writing it",
+    )
+
     args = ap.parse_args(argv)
+
+    if args.cmd == "explorer":
+        from .explorer import build_explorer_data, render_explorer_html
+
+        page = render_explorer_html(build_explorer_data(args.repo_root))
+        if args.check:
+            current = args.out.read_text(encoding="utf-8") if args.out.exists() else None
+            if current != page:
+                print(f"{args.out} is stale; run: lora-recipe explorer --out {args.out}")
+                return 1
+            print(f"{args.out} is current")
+            return 0
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(page, encoding="utf-8")
+        print(f"wrote {args.out} ({len(page):,} bytes); open it in a browser")
+        return 0
 
     if args.cmd == "budget":
         cfg = RunConfig.load(args.config)
