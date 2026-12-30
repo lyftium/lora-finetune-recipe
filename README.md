@@ -78,6 +78,17 @@ From [`results/kaggle-t4-synthetic-json/report.json`](results/kaggle-t4-syntheti
 
 Recorded training time is 84.3 seconds, with the same trainable count 2,162,688 of 496,195,456. The adapter improved on the plain-prompt base. The schema-plus-three-shot base already scored exact match 1.00, so the held-out set does not show that fine-tuning was required. The GPU run was not repeated for this publication, and its adapter is not in the repository. Public notebook: [Baseline vs Adapter](https://www.kaggle.com/code/lyftium/lora-fine-tuning-baseline-vs-adapter).
 
+### Separate 7B QLoRA CAD task (Kaggle T4, not pooled)
+
+From [`results/cad_qlora_7b_t4_receipt.json`](results/cad_qlora_7b_t4_receipt.json) and [`scripts/kaggle_cad_qlora_7b_t4.py`](scripts/kaggle_cad_qlora_7b_t4.py), `Qwen/Qwen2.5-7B-Instruct` quantized to 4-bit NF4 (`r=16`, `alpha=32`, `dropout=0.05`, `q_proj`/`k_proj`/`v_proj`/`o_proj`, `10,092,544` / `4,363,064,832` trainable = `0.2313%`, `epochs=2`, `120` optimizer steps, `868.6s`, `peak_cuda_mb: 4239.9`, loss `0.9457 -> 0.0001`) trained on `240` fresh synthetic STEP AP214 examples (`eval_overlap_count: 0`, `zero_leakage: true`) and evaluated on the unseen 36-task suite (`24` solvable + `6` conflicts + `6` paired controls, greedy `temperature=0.0`, 2-turn verifier feedback):
+
+| Model (`nf4_4bit`, Tesla T4) | Turn-1 `pass@1` (Wilson 95% CI) | Turn-2 `pass@2` (Wilson 95% CI) | Solvable `/24` | Controls `/6` | Abstention `/6` (Prec) | Mean reward |
+|---|---:|---:|---:|---:|---:|---:|
+| Base `Qwen2.5-7B-Instruct` | `3/36` (`8.33%`, `[0.0287, 0.2183]`) | `29/36` (`80.56%`, `[0.6497, 0.9025]`) | `20/24` | `3/6` | `6/6` (`1.0000`) | `0.9167` |
+| **QLoRA `Qwen2.5-7B-Instruct`** | **`35/36` (`97.22%`, `[0.8583, 0.9951]`)** | **`35/36` (`97.22%`, `[0.8583, 0.9951]`)** | **`24/24`** | **`5/6`** | **`6/6` (`0.8571`)** | **`0.9639`** |
+
+Exact paired McNemar tests: turn-1 `+88.89 pp` (`adapter_only=32`, `base_only=0`, exact two-sided `p = 0.0`, `< 1e-9`); turn-2 `+16.66 pp` (`adapter_only=6`, `base_only=0`, `p = 0.03125`). Full notes and the single `CTRL-005` failure are in [BENCHMARK.md](BENCHMARK.md).
+
 ## Limits
 
 - Both annotation-task models were scored under the same prompt modes. The adapter was trained on the unprompted instruction, so the schema-only adapter score is a prompt-shift measurement, not a second training run.
@@ -125,6 +136,6 @@ torchrun --nproc_per_node=2 -m lora_recipe.cli run --config configs/tiny-ddp.yam
 | `labs/ddp-token-weighting/` | CPU NumPy note on mean-of-means versus token-weighted loss |
 | `docs/budget-and-audit.md` | `lora-recipe budget` (exact GQA param/VRAM estimator) and `lora-recipe audit` (lineage parity + CI95) |
 
-Still open, and not claimed as done: run `qlora-7b-gpu` and add its report; serve the adapter and compare served outputs to the offline file.
+Still open, and not claimed as done: serve the trained 7B QLoRA adapter behind vLLM and compare served outputs to the offline receipt; `configs/qlora-7b-gpu.yaml` itself has not been run on the 0.5B annotation task.
 
 [Demo](docs/DEMO.md) · [Benchmark](BENCHMARK.md) · [MIT license](LICENSE)

@@ -43,6 +43,25 @@ Run the complete public [Kaggle notebook](https://www.kaggle.com/code/lyftium/lo
 
 The GPU run was not repeated for this publication and its adapter is not included.
 
+## 3. Kaggle T4 task: 4-bit NF4 QLoRA Qwen2.5-7B-Instruct on unseen 36-task STEP AP214 CAD suite
+
+Source: [`results/cad_qlora_7b_t4_receipt.json`](results/cad_qlora_7b_t4_receipt.json) and [`scripts/kaggle_cad_qlora_7b_t4.py`](scripts/kaggle_cad_qlora_7b_t4.py). This is a separate 7B QLoRA task and is **not pooled** with the 0.5B annotation or calendar/order/sensor tasks above.
+
+- **Zero-leakage training split:** `240` fresh synthetic examples (`seed=20261230`: `160` feasible including `55` paired feasible with `locked_constraints`, `80` conflicts); `eval_overlap_count: 0`, `zero_leakage: true`, `train_manifest_sha256: a80e178e24d5b33b214d6f9bbc3fcc9020d81421b1108fa9ef3fff6898f382c5`.
+- **Training setup (Tesla T4, `nf4_4bit`):** `Qwen/Qwen2.5-7B-Instruct`, LoRA `r=16`, `alpha=32`, `dropout=0.05`, targets `q_proj`/`k_proj`/`v_proj`/`o_proj`, `10,092,544` / `4,363,064,832` trainable (`0.2313%`), `epochs=2`, `batch_size=1`, `grad_accum=4`, `lr=2e-4`, `120` optimizer steps, `868.6 s`, `peak_cuda_mb: 4239.9`, loss `0.9457 -> 0.0001` (`step 1: 0.9457`, `15: 0.0006`, `30: 0.0014`, `45: 0.0002`, `60: 0.0201`, `75: 0.001`, `90: 0.011`, `105: 0.0002`, `120: 0.0001`).
+- **Decoding:** greedy (`temperature=0.0`, `do_sample: false`, `max_turns=2`, `max_new_tokens=384`) on the unseen 36-task STEP AP214 suite (`24` solvable + `6` adversarial conflicts + `6` paired feasible controls).
+
+| Condition (`nf4_4bit`, Tesla T4) | Turn-1 `pass@1` (Wilson 95% CI) | Turn-2 `pass@2` (Wilson 95% CI) | Solvable `/24` | Controls `/6` | Abstention `/6` (Prec) | Mean reward | `tok/s` (p50 ms) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Base `Qwen2.5-7B-Instruct` | `3/36` (`8.33%`, `[0.0287, 0.2183]`) | `29/36` (`80.56%`, `[0.6497, 0.9025]`) | `20/24` | `3/6` | `6/6` (`1.0000`) | `0.9167` | `12.77` (`23,626.46`) |
+| QLoRA `Qwen2.5-7B-Instruct` | `35/36` (`97.22%`, `[0.8583, 0.9951]`) | `35/36` (`97.22%`, `[0.8583, 0.9951]`) | `24/24` | `5/6` | `6/6` (`0.8571`) | `0.9639` | `9.66` (`13,352.92`) |
+
+- **Provenance SHA-256:** base `5c0ac0db72bf4ddcdd27e7aca3310b639a5b89e3ae681bce0305cb5deb359f81`; adapter `7473e61a86424ee39a73ce5cc2d0d357533c40d003ad848db1a96f35a8e9661a`.
+- **Exact paired McNemar tests:**
+  - Turn-1 (`+88.89 pp`): `adapter_only=32`, `base_only=0`, `discordant=32`, exact two-sided `p = 0.0` (`p < 1e-9`).
+  - Turn-2 (`+16.66 pp`): `adapter_only=6`, `base_only=0`, `discordant=6`, exact two-sided `p = 0.03125`.
+- **Honest failure & limits:** the sole adapter failure is `CTRL-005` (`schema_error` on turn 1, then `false_refusal_on_feasible` on turn 2, lowering abstention precision from `1.0000` to `0.8571`), which carries the documented upstream `clevis_lug` hole-validation constraint on both base and adapter evaluations. Synthetic parametric STEP AP214 task only; single 16 GB Tesla T4 GPU.
+
 ## Common limitations
 
-Both evaluations use synthetic, narrow, fixed-format tasks with one seed. They do not measure performance on real drawings or production text. Exact match does not establish robustness beyond the held-out examples. Prompt conditions, dataset/task identity, and decoding settings must accompany any comparison.
+All three evaluations use synthetic, narrow, fixed-format tasks with one seed. They do not measure performance on real drawings or production text. Exact match does not establish robustness beyond the held-out examples. Prompt conditions, dataset/task identity, and decoding settings must accompany any comparison.
